@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { margin: 0; padding: 0; }
+    body {
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const CX = canvas.width / 2;
+    const CY = canvas.height / 2;
+
+    // Yıldızlar
+    const stars = [];
+    for (let i = 0; i < 200; i++) {
+      stars.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 1.5 + 0.5,
+        alpha: Math.random(),
+        speed: Math.random() * 0.02 + 0.005
+      });
+    }
+
+    // Kalp noktaları
+    const heartCanvas = document.createElement("canvas");
+    heartCanvas.width = canvas.width;
+    heartCanvas.height = canvas.height;
+    const hCtx = heartCanvas.getContext("2d");
+    hCtx.beginPath();
+    for (let t = 0; t < 2 * Math.PI; t += 0.01) {
+      const x = CX + 16 * Math.pow(Math.sin(t), 3) * 14;
+      const y = CY - (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * 14;
+      t === 0 ? hCtx.moveTo(x, y) : hCtx.lineTo(x, y);
+    }
+    hCtx.closePath();
+    hCtx.fillStyle = "white";
+    hCtx.fill();
+
+    const heartData = hCtx.getImageData(0, 0, canvas.width, canvas.height);
+    const heartPoints = [];
+    for (let y = 0; y < canvas.height; y += 5) {
+      for (let x = 0; x < canvas.width; x += 5) {
+        const i = (y * canvas.width + x) * 4;
+        if (heartData.data[i + 3] > 128) {
+          heartPoints.push({ x, y, isText: false });
+        }
+      }
+    }
+
+    // Yazı noktaları
+    const textCanvas = document.createElement("canvas");
+    textCanvas.width = canvas.width;
+    textCanvas.height = canvas.height;
+    const tCtx = textCanvas.getContext("2d");
+    tCtx.font = "bold 120px Georgia";
+    tCtx.fillStyle = "white";
+    tCtx.textAlign = "center";
+    tCtx.textBaseline = "middle";
+    tCtx.fillText("Babam", CX, CY - 220);
+
+    const textData = tCtx.getImageData(0, 0, canvas.width, canvas.height);
+    const textPoints = [];
+    for (let y = 0; y < canvas.height; y += 4) {
+      for (let x = 0; x < canvas.width; x += 4) {
+        const i = (y * canvas.width + x) * 4;
+        if (textData.data[i + 3] > 128) {
+          textPoints.push({ x, y, isText: true });
+        }
+      }
+    }
+
+    const allPoints = [...heartPoints, ...textPoints];
+    const particles = allPoints.map(p => ({
+      x: p.x + (Math.random() - 0.5) * 20,
+      y: canvas.height + Math.random() * 200,
+      tx: p.x,
+      ty: p.y,
+      size: Math.random() * 2 + 0.5,
+      alpha: Math.random() * 0.5 + 0.5,
+      speed: 0.03 + Math.random() * 0.02,
+      isText: p.isText
+    }));
+
+    let tick = 0;
+    let printLine = canvas.height;
+
+    function drawBackground() {
+      // Koyu mor-mavi degrade arka plan
+      const grad = ctx.createRadialGradient(CX, CY, 0, CX, CY, canvas.height * 0.8);
+      grad.addColorStop(0, "#0a0025");
+      grad.addColorStop(0.5, "#050015");
+      grad.addColorStop(1, "#000005");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Yıldızlar
+      for (let s of stars) {
+        s.alpha += s.speed;
+        if (s.alpha > 1 || s.alpha < 0) s.speed *= -1;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+        ctx.fill();
+      }
+
+      // Hafif ışık huzmesi ortada
+      const glow = ctx.createRadialGradient(CX, CY, 0, CX, CY, 300);
+      glow.addColorStop(0, "rgba(0, 80, 200, 0.08)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function animate() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBackground();
+      tick++;
+
+      printLine -= 1.5;
+      if (printLine < 0) printLine = 0;
+
+      for (let p of particles) {
+        if (p.ty >= printLine) {
+          const dx = p.tx - p.x;
+          const dy = p.ty - p.y;
+          p.x += dx * 0.08;
+          p.y += dy * 0.08;
+
+          const pulse = 1 + 0.03 * Math.sin(tick * 0.05);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * pulse, 0, Math.PI * 2);
+          ctx.fillStyle = p.isText
+            ? `rgba(255, 255, 255, ${p.alpha})`
+            : `rgba(0, 150, 255, ${p.alpha})`;
+          ctx.fill();
+        }
+      }
+
+      if (printLine > 0) {
+        ctx.beginPath();
+        ctx.moveTo(0, printLine);
+        ctx.lineTo(canvas.width, printLine);
+        ctx.strokeStyle = "rgba(0, 200, 255, 0.3)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
